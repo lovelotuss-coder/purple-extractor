@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>定向越野紫红色提取工具（网页版）</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --border: #d9e0e8;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #a54b8c;
+    --accent-dark: #83386f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .btn {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn:hover { background: #f0f2f6; border-color: #b8c2d0; }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .btn.active {
+    background: #fde7f5;
+    border-color: var(--accent);
+    color: var(--accent-dark);
+    font-weight: 600;
+  }
+  .sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+  .spacer { flex: 1; }
+  .bg-group {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    font-size: 13px;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    padding: 10px;
+    min-height: 0;
+  }
+  .pane {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .pane-title {
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: auto;
+    background: #e9edf2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+    object-fit: contain;
+  }
+  #leftCanvas.picking { cursor: crosshair; }
+  .controls {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+  }
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .swatch {
+    width: 42px;
+    height: 22px;
+    border-radius: 4px;
+    border: 1px solid #999;
+    background: rgb(165, 75, 140);
+  }
+  .sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(160px, 1fr));
+    gap: 10px 16px;
+  }
+  @media (max-width: 1100px) {
+    .sliders-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 700px) {
+    main { flex-direction: column; }
+    .sliders-grid { grid-template-columns: 1fr; }
+  }
+  .slider-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+  }
+  .slider-head b { color: var(--text); font-family: Consolas, monospace; }
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  footer {
+    background: #eef2f6;
+    border-top: 1px solid var(--border);
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #374151;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 54px;
+    background: rgba(31,41,55,.92);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="btn primary" id="btnPaste">📋 粘贴图片 (Ctrl+V)</button>
+  <button class="btn" id="btnOpen">📂 打开图片</button>
+  <input type="file" id="fileInput" accept="image/*" style="display:none" />
+
+  <button class="btn" id="btnPick">💧 点击取色: 关闭</button>
+  <button class="btn" id="btnResetColor">🔄 默认紫红</button>
+  <button class="btn" id="btnPreset">✨ 推荐精细参数</button>
+
+  <div class="sep"></div>
+  <button class="btn" id="btnSaveTrans">💾 保存透明PNG</button>
+  <button class="btn" id="btnSaveWhite">💾 保存白底PNG</button>
+  <button class="btn" id="btnCopy">📋 复制结果</button>
+
+  <div class="spacer"></div>
+  <div class="bg-group">
+    <span>预览背景：</span>
+    <button class="btn active" data-bg="checker">棋盘透明</button>
+    <button class="btn" data-bg="white">白底</button>
+    <button class="btn" data-bg="black">黑底</button>
+    <button class="btn" data-bg="mask">二值掩膜</button>
+  </div>
+</header>
+
+<main>
+  <section class="pane">
+    <div class="pane-title">
+      <span>原图（开启取色后，点击紫红区域吸取颜色）</span>
+      <span id="origSize" style="color:#6b7280;font-weight:400;">未载入</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="leftCanvas"></canvas>
+    </div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-title">
+      <span>紫红色提取结果预览</span>
+      <span id="ratioInfo" style="color:#6b7280;font-weight:400;">-</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="rightCanvas"></canvas>
+    </div>
+  </section>
+</main>
+
+<section class="controls">
+  <div class="color-row">
+    <span>当前目标颜色 RGB：</span>
+    <span class="swatch" id="colorSwatch"></span>
+    <b id="colorLabel" style="font-family:Consolas,monospace;">(165, 75, 140)</b>
+    <label style="margin-left:14px;display:flex;align-items:center;gap:5px;cursor:pointer;">
+      <input type="checkbox" id="chkKeepOrig" checked />
+      保留原图紫红色深浅（取消则填充统一纯紫红）
+    </label>
+  </div>
+
+  <div class="sliders-grid">
+    <div class="slider-item">
+      <div class="slider-head"><span>颜色容差 (Fuzziness)</span><b id="vFuzz">68</b></div>
+      <input type="range" id="sFuzz" min="15" max="130" value="68" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>色相容差 (Hue)</span><b id="vHue">18</b></div>
+      <input type="range" id="sHue" min="4" max="45" value="18" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>饱和度下限 (S)</span><b id="vSat">42</b></div>
+      <input type="range" id="sSat" min="5" max="180" value="42" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>明度下限 (V)</span><b id="vVal">50</b></div>
+      <input type="range" id="sVal" min="10" max="220" value="50" />
+    </div>
+
+    <div class="slider-item">
+      <div class="slider-head"><span>强阈值比例</span><b id="vStrong">0.62</b></div>
+      <input type="range" id="sStrong" min="0.30" max="0.95" step="0.01" value="0.62" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>去噪最小面积</span><b id="vArea">12</b></div>
+      <input type="range" id="sArea" min="0" max="80" value="12" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>断线桥接</span><b id="vBridge">2</b></div>
+      <input type="range" id="sBridge" min="0" max="5" value="2" />
+    </div>
+    <div class="slider-item">
+      <div class="slider-head"><span>边缘平滑</span><b id="vSmooth">1</b></div>
+      <input type="range" id="sSmooth" min="0" max="4" value="1" />
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span id="status">提示：复制一张图片后按 Ctrl+V 粘贴，或点击【打开图片】。</span>
+  <span>纯浏览器本地处理 · 不上传服务器</span>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ========== DOM ==========
+  const leftCanvas = document.getElementById("leftCanvas");
+  const rightCanvas = document.getElementById("rightCanvas");
+  const leftCtx = leftCanvas.getContext("2d");
+  const rightCtx = rightCanvas.getContext("2d");
+
+  const btnPaste = document.getElementById("btnPaste");
+  const btnOpen = document.getElementById("btnOpen");
+  const fileInput = document.getElementById("fileInput");
+  const btnPick = document.getElementById("btnPick");
+  const btnResetColor = document.getElementById("btnResetColor");
+  const btnPreset = document.getElementById("btnPreset");
+  const btnSaveTrans = document.getElementById("btnSaveTrans");
+  const btnSaveWhite = document.getElementById("btnSaveWhite");
+  const btnCopy = document.getElementById("btnCopy");
+  const chkKeepOrig = document.getElementById("chkKeepOrig");
+
+  const bgButtons = document.querySelectorAll("[data-bg]");
+  const colorSwatch = document.getElementById("colorSwatch");
+  const colorLabel = document.getElementById("colorLabel");
+  const origSizeEl = document.getElementById("origSize");
+  const ratioInfoEl = document.getElementById("ratioInfo");
+  const statusEl = document.getElementById("status");
+  const toastEl = document.getElementById("toast");
+
+  const sliders = {
+    fuzz:   { range: document.getElementById("sFuzz"),   label: document.getElementById("vFuzz") },
+    hue:    { range: document.getElementById("sHue"),    label: document.getElementById("vHue") },
+    sat:    { range: document.getElementById("sSat"),    label: document.getElementById("vSat") },
+    val:    { range: document.getElementById("sVal"),    label: document.getElementById("vVal") },
+    strong: { range: document.getElementById("sStrong"), label: document.getElementById("vStrong") },
+    area:   { range: document.getElementById("sArea"),   label: document.getElementById("vArea") },
+    bridge: { range: document.getElementById("sBridge"), label: document.getElementById("vBridge") },
+    smooth: { range: document.getElementById("sSmooth"), label: document.getElementById("vSmooth") },
+  };
+
+  // ========== 状态 ==========
+  let origImage = null;        // HTMLImageElement / ImageBitmap
+  let origW = 0, origH = 0;
+
+  let workCanvas = document.createElement("canvas");
+  let workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+  let workW = 0, workH = 0;
+  let workScale = 1.0;
+
+  // 缓存源图 RGBA、HSV、Lab
+  let srcData = null;
+  let hsvArr = null;
+  let labArr = null;
+
+  let targetRGB = [165, 75, 140];
+  let picking = false;
+  let previewBg = "checker";
+
+  let maskWork = null;      // Uint8Array 0/255 (工作分辨率)
+  let alphaWork = null;     // Uint8Array 0..255 (工作分辨率)
+
+  let resultCanvas = document.createElement("canvas"); // 全分辨率 RGBA
+  let resultCtx = resultCanvas.getContext("2d");
+
+  let updateTimer = null;
+  let busy = false;
+  let pendingUpdate = false;
+
+  // ========== 工具函数 ==========
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+  }
+
+  function setStatus(msg) {
+    statusEl.textContent = msg;
+  }
+
+  function updateColorUI() {
+    colorSwatch.style.background = `rgb(${targetRGB[0]},${targetRGB[1]},${targetRGB[2]})`;
+    colorLabel.textContent = `(${targetRGB[0]}, ${targetRGB[1]}, ${targetRGB[2]})`;
+  }
+
+  function readParams() {
+    return {
+      fuzz: Number(sliders.fuzz.range.value),
+      hueTol: Number(sliders.hue.range.value),
+      sMin: Number(sliders.sat.range.value),
+      vMin: Number(sliders.val.range.value),
+      strongRatio: Number(sliders.strong.range.value),
+      minArea: Number(sliders.area.range.value),
+      bridge: Number(sliders.bridge.range.value),
+      smooth: Number(sliders.smooth.range.value),
+      keepOrig: chkKeepOrig.checked,
+    };
+  }
+
+  function updateSliderLabels() {
+    sliders.fuzz.label.textContent = sliders.fuzz.range.value;
+    sliders.hue.label.textContent = sliders.hue.range.value;
+    sliders.sat.label.textContent = sliders.sat.range.value;
+    sliders.val.label.textContent = sliders.val.range.value;
+    sliders.strong.label.textContent = Number(sliders.strong.range.value).toFixed(2);
+    sliders.area.label.textContent = sliders.area.range.value;
+    sliders.bridge.label.textContent = sliders.bridge.range.value;
+    sliders.smooth.label.textContent = sliders.smooth.range.value;
+  }
+
+  // ========== 颜色转换（OpenCV 风格） ==========
+  // RGB(0..255) -> HSV: H[0..180], S[0..255], V[0..255]
+  function rgbToHsvCv(r, g, b) {
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const d = max - min;
+    const v = max * 255;
+    const s = max === 0 ? 0 : (d / max) * 255;
+    let h = 0;
+    if (d !== 0) {
+      if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0));
+      else if (max === gn) h = ((bn - rn) / d + 2);
+      else h = ((rn - gn) / d + 4);
+      h *= 60; // 0..360
+    }
+    return [h / 2, s, v]; // H 0..180
+  }
+
+  // 预计算 sRGB 线性化表
+  const SRGB_LUT = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const v = i / 255;
+    SRGB_LUT[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+  function fLab(t) {
+    return t > 0.008856451679 ? Math.cbrt(t) : (7.787037037 * t + 16 / 116);
+  }
+
+  // RGB -> Lab (OpenCV 8bit: L*255/100, a+128, b+128)
+  function rgbToLabCv(r, g, b) {
+    const rl = SRGB_LUT[r], gl = SRGB_LUT[g], bl = SRGB_LUT[b];
+    const X = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
+    const Y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
+    const Z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041;
+    const fx = fLab(X / 0.95047);
+    const fy = fLab(Y / 1.00000);
+    const fz = fLab(Z / 1.08883);
+    const L = 116 * fy - 16;
+    const a = 500 * (fx - fy);
+    const b2 = 200 * (fy - fz);
+    return [L * 2.55, a + 128, b2 + 128];
+  }
+
+  // ========== 载入图片 ==========
+  function loadImageFromSource(source) {
+    // source 可为 HTMLImageElement、ImageBitmap、Blob URL
+    if (source instanceof HTMLImageElement) {
+      onImageLoaded(source);
+    } else if (source instanceof ImageBitmap) {
+      // 画到 canvas 再转 image
+      const c = document.createElement("canvas");
+      c.width = source.width; c.height = source.height;
+      c.getContext("2d").drawImage(source, 0, 0);
+      const img = new Image();
+      img.onload = () => onImageLoaded(img);
+      img.src = c.toDataURL("image/png");
+    }
+  }
+
+  function onImageLoaded(img) {
+    origImage = img;
+    origW = img.naturalWidth || img.width;
+    origH = img.naturalHeight || img.height;
+    origSizeEl.textContent = `${origW} × ${origH}`;
+
+    // 设置工作分辨率（最长边 <= 2200，兼顾细线与速度）
+    const MAX_WORK = 2200;
+    if (Math.max(origW, origH) > MAX_WORK) {
+      workScale = MAX_WORK / Math.max(origW, origH);
+    } else {
+      workScale = 1.0;
+    }
+    workW = Math.max(1, Math.round(origW * workScale));
+    workH = Math.max(1, Math.round(origH * workScale));
+
+    workCanvas.width = workW;
+    workCanvas.height = workH;
+
+    // 缩小采样用高质量
+    workCtx.imageSmoothingEnabled = true;
+    workCtx.imageSmoothingQuality = "high";
+    workCtx.drawImage(img, 0, 0, workW, workH);
+
+    const imgData = workCtx.getImageData(0, 0, workW, workH);
+    srcData = imgData.data;
+
+    // 预计算 HSV / Lab
+    const n = workW * workH;
+    hsvArr = new Uint8Array(n * 3);
+    labArr = new Uint8Array(n * 3);
+
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      const r = srcData[j], g = srcData[j + 1], b = srcData[j + 2];
+      const hsv = rgbToHsvCv(r, g, b);
+      hsvArr[i * 3] = Math.round(hsv[0]);
+      hsvArr[i * 3 + 1] = Math.round(hsv[1]);
+      hsvArr[i * 3 + 2] = Math.round(hsv[2]);
+
+      const lab = rgbToLabCv(r, g, b);
+      labArr[i * 3] = Math.max(0, Math.min(255, Math.round(lab[0])));
+      labArr[i * 3 + 1] = Math.max(0, Math.min(255, Math.round(lab[1])));
+      labArr[i * 3 + 2] = Math.max(0, Math.min(255, Math.round(lab[2])));
+    }
+
+    // 绘制左侧原图
+    leftCanvas.width = workW;
+    leftCanvas.height = workH;
+    leftCtx.clearRect(0, 0, workW, workH);
+    leftCtx.drawImage(img, 0, 0, workW, workH);
+
+    setStatus(`已载入图片：${origW}×${origH} 像素，工作尺寸 ${workW}×${workH}。`);
+    scheduleUpdate(true);
+  }
+
+  // ========== 粘贴 & 打开 ==========
+  async function pasteFromClipboard() {
+    try {
+      if (navigator.clipboard && navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imageType = item.types.find(t => t.startsWith("image/"));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            const img = new Image();
+            img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
+            img.src = URL.createObjectURL(blob);
+            return;
+          }
+        }
+        toast("剪贴板中没有图片");
+      } else {
+        toast("当前浏览器不支持按钮读剪贴板，请直接按 Ctrl+V");
+      }
+    } catch (e) {
+      toast("请直接按 Ctrl+V 粘贴图片（浏览器可能限制按钮读取）");
+    }
+  }
+
+  window.addEventListener("paste", (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
+        img.src = URL.createObjectURL(file);
+        e.preventDefault();
+        return;
+      }
+    }
+  });
+
+  btnPaste.addEventListener("click", pasteFromClipboard);
+  btnOpen.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
+    img.src = URL.createObjectURL(file);
+    fileInput.value = "";
+  });
+
+  // 拖拽上传
+  document.addEventListener("dragover", e => e.preventDefault());
+  document.addEventListener("drop", e => {
+    e.preventDefault();
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file && file.type.startsWith("image/")) {
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
+      img.src = URL.createObjectURL(file);
+    }
+  });
+
+  // ========== 取色 ==========
+  btnPick.addEventListener("click", () => {
+    picking = !picking;
+    leftCanvas.classList.toggle("picking", picking);
+    btnPick.classList.toggle("active", picking);
+    btnPick.textContent = picking ? "💧 点击取色: 开启中" : "💧 点击取色: 关闭";
+  });
+
+  leftCanvas.addEventListener("click", (e) => {
+    if (!picking || !srcData) return;
+    const rect = leftCanvas.getBoundingClientRect();
+    const scaleX = leftCanvas.width / rect.width;
+    const scaleY = leftCanvas.height / rect.height;
+    const x = Math.floor((e.clientX - rect.left) * scaleX);
+    const y = Math.floor((e.clientY - rect.top) * scaleY);
+    if (x < 0 || y < 0 || x >= workW || y >= workH) return;
+    const idx = (y * workW + x) * 4;
+    targetRGB = [srcData[idx], srcData[idx + 1], srcData[idx + 2]];
+    updateColorUI();
+    setStatus(`已吸取坐标 (${x}, ${y}) 颜色 RGB=(${targetRGB.join(", ")})`);
+    scheduleUpdate(true);
+  });
+
+  btnResetColor.addEventListener("click", () => {
+    targetRGB = [165, 75, 140];
+    updateColorUI();
+    scheduleUpdate(true);
+  });
+
+  btnPreset.addEventListener("click", () => {
+    sliders.fuzz.range.value = 68;
+    sliders.hue.range.value = 18;
+    sliders.sat.range.value = 42;
+    sliders.val.range.value = 50;
+    sliders.strong.range.value = 0.62;
+    sliders.area.range.value = 12;
+    sliders.bridge.range.value = 2;
+    sliders.smooth.range.value = 1;
+    updateSliderLabels();
+    scheduleUpdate(true);
+  });
+
+  Object.values(sliders).forEach(({ range }) => {
+    range.addEventListener("input", () => {
+      updateSliderLabels();
+      scheduleUpdate(false);
+    });
+  });
+  chkKeepOrig.addEventListener("change", () => scheduleUpdate(true));
+
+  bgButtons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      bgButtons.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      previewBg = btn.dataset.bg;
+      drawResultPreview();
+    });
+  });
+
+  // ========== 调度更新 ==========
+  function scheduleUpdate(immediate) {
+    if (!origImage) return;
+    if (busy) { pendingUpdate = true; return; }
+    if (updateTimer) clearTimeout(updateTimer);
+    updateTimer = setTimeout(() => {
+      updateTimer = null;
+      runExtract();
+    }, immediate ? 10 : 80);
+  }
+
+  // ========== 核心算法 ==========
+  function runExtract() {
+    if (!srcData) return;
+    busy = true;
+    try {
+      const p = readParams();
+      const w = workW, h = workH, n = w * h;
+
+      // 目标 HSV / Lab
+      const tHsv = rgbToHsvCv(targetRGB[0], targetRGB[1], targetRGB[2]);
+      const tLab = rgbToLabCv(targetRGB[0], targetRGB[1], targetRGB[2]);
+      const H0 = tHsv[0];
+      const a0 = tLab[1], b0 = tLab[2];
+
+      const hueTol = p.hueTol;
+      const sMinWeak = Math.max(5, p.sMin * 0.62);
+      const sMinStrong = Math.max(10, p.sMin * 1.12);
+      const vMinWeak = Math.max(10, p.vMin * 0.78);
+      const vMinStrong = Math.max(15, p.vMin * 1.02);
+      const chromaWeak = p.fuzz * 1.30;
+      const chromaStrong = p.fuzz * p.strongRatio;
+      const dirThresh = -p.fuzz * 0.85;
+      const bThresh = p.fuzz * 0.70;
+      const strongHue = Math.max(2, hueTol * 0.75);
+
+      const weak = new Uint8Array(n);
+      const strong = new Uint8Array(n);
+
+      for (let i = 0; i < n; i++) {
+        const hIdx = i * 3;
+        const H = hsvArr[hIdx];
+        const S = hsvArr[hIdx + 1];
+        const V = hsvArr[hIdx + 2];
+
+        let hd = Math.abs(H - H0);
+        if (hd > 90) hd = 180 - hd;
+
+        const a = labArr[hIdx + 1];
+        const b = labArr[hIdx + 2];
+        const da = a - a0, db = b - b0;
+        const chroma = Math.sqrt(da * da + 1.8 * db * db);
+
+        const dirOk = da > dirThresh;
+        const bOk = db < bThresh;
+
+        if (hd <= hueTol && S >= sMinWeak && V >= vMinWeak && chroma <= chromaWeak && dirOk && bOk) {
+          weak[i] = 255;
+        }
+        if (hd <= strongHue && S >= sMinStrong && V >= vMinStrong && chroma <= chromaStrong && dirOk && bOk) {
+          strong[i] = 255;
+        }
+      }
+
+      // 1) 滞后连通重建 + 孤立强块保留
+      const mask = new Uint8Array(n);
+      const visited = new Uint8Array(n);
+      const queue = new Int32Array(n);
+      const isolatedMin = Math.max(8, Math.floor(p.minArea / 2));
+
+      // 从所有 strong 像素开始，通过 weak|strong 扩散
+      let qHead = 0, qTail = 0;
+      for (let i = 0; i < n; i++) {
+        if (strong[i] && !visited[i]) {
+          visited[i] = 1;
+          mask[i] = 255;
+          queue[qTail++] = i;
+        }
+      }
+      while (qHead < qTail) {
+        const idx = queue[qHead++];
+        const x = idx % w;
+        const y = (idx / w) | 0;
+
+        // 8 邻域
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx;
+            if (nx < 0 || nx >= w) continue;
+            const ni = ny * w + nx;
+            if (!visited[ni] && (weak[ni] || strong[ni])) {
+              visited[ni] = 1;
+              mask[ni] = 255;
+              queue[qTail++] = ni;
+            }
+          }
+        }
+      }
+
+      // 处理未连到 weak 的纯强连通块：计算面积，够大则保留
+      if (isolatedMin > 0) {
+        const compQueue = new Int32Array(n);
+        for (let i = 0; i < n; i++) {
+          if (strong[i] && !visited[i]) {
+            // BFS 统计该纯强连通块
+            let head = 0, tail = 0;
+            compQueue[tail++] = i;
+            visited[i] = 1;
+            const nodes = [];
+            while (head < tail) {
+              const idx = compQueue[head++];
+              nodes.push(idx);
+              const x = idx % w;
+              const y = (idx / w) | 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                const ny = y + dy;
+                if (ny < 0 || ny >= h) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  if (dx === 0 && dy === 0) continue;
+                  const nx = x + dx;
+                  if (nx < 0 || nx >= w) continue;
+                  const ni = ny * w + nx;
+                  if (!visited[ni] && strong[ni]) {
+                    visited[ni] = 1;
+                    compQueue[tail++] = ni;
+                  }
+                }
+              }
+            }
+            if (nodes.length >= isolatedMin) {
+              for (const idx of nodes) mask[idx] = 255;
+            }
+          }
+        }
+      }
+
+      // 2) 断线桥接：MORPH_CLOSE (dilate -> erode) + 一次 3x3 dilate
+      let curMask = mask;
+      if (p.bridge > 0) {
+        const r = p.bridge;
+        curMask = morphDilate(curMask, w, h, r);
+        curMask = morphErode(curMask, w, h, r);
+        curMask = morphDilate(curMask, w, h, 1);
+      }
+
+      // 3) 连通域面积过滤
+      if (p.minArea > 0) {
+        curMask = filterSmallComponents(curMask, w, h, p.minArea);
+      }
+
+      // 4) 平滑生成 alpha
+      let alpha;
+      if (p.smooth > 0) {
+        // 3x3 中值（二值下等价于多数滤波，可分离）
+        const med = median3x3(curMask, w, h);
+        const ksize = 2 * p.smooth + 1;
+        const sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8;
+        alpha = gaussianBlur(med, w, h, ksize, sigma);
+        for (let i = 0; i < n; i++) {
+          const v = Math.round(alpha[i] * 1.15);
+          alpha[i] = v > 255 ? 255 : v;
+        }
+      } else {
+        alpha = curMask;
+      }
+
+      maskWork = curMask;
+      alphaWork = alpha;
+
+      // 统计占比
+      let count = 0;
+      for (let i = 0; i < n; i++) if (maskWork[i]) count++;
+      ratioInfoEl.textContent = `提取占比 ${(count / n * 100).toFixed(2)}%`;
+
+      // 生成全分辨率结果
+      buildFullResult(p.keepOrig);
+
+      // 绘制右侧预览
+      drawResultPreview();
+
+      setStatus(
+        `提取占比 ${(count / n * 100).toFixed(2)}% | 容差=${p.fuzz}, 色相=${p.hueTol}, ` +
+        `S>=${p.sMin}, V>=${p.vMin} | 强比例=${p.strongRatio.toFixed(2)}, 去噪面积=${p.minArea}, 桥接=${p.bridge}, 平滑=${p.smooth}`
+      );
+    } finally {
+      busy = false;
+      if (pendingUpdate) {
+        pendingUpdate = false;
+        scheduleUpdate(false);
+      }
+    }
+  }
+
+  // ========== 形态学 / 滤波辅助 ==========
+  function makeCircleOffsets(r) {
+    const offs = [];
+    const r2 = r * r;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy <= r2) offs.push([dy, dx]);
+      }
+    }
+    return offs;
+  }
+
+  function morphDilate(src, w, h, r) {
+    const out = new Uint8Array(w * h);
+    const offs = makeCircleOffsets(r);
+    for (const [dy, dx] of offs) {
+      const yStart = Math.max(0, -dy);
+      const yEnd = Math.min(h, h - dy);
+      const xStart = Math.max(0, -dx);
+      const xEnd = Math.min(w, w - dx);
+      for (let y = yStart; y < yEnd; y++) {
+        const rowOut = y * w;
+        const rowIn = (y + dy) * w;
+        for (let x = xStart; x < xEnd; x++) {
+          if (src[rowIn + x + dx]) out[rowOut + x] = 255;
+        }
+      }
+    }
+    return out;
+  }
+
+  function morphErode(src, w, h, r) {
+    const out = new Uint8Array(w * h);
+    out.fill(255);
+    const offs = makeCircleOffsets(r);
+    for (const [dy, dx] of offs) {
+      const yStart = Math.max(0, -dy);
+      const yEnd = Math.min(h, h - dy);
+      const xStart = Math.max(0, -dx);
+      const xEnd = Math.min(w, w - dx);
+      for (let y = yStart; y < yEnd; y++) {
+        const rowOut = y * w;
+        const rowIn = (y + dy) * w;
+        for (let x = xStart; x < xEnd; x++) {
+          if (!src[rowIn + x + dx]) out[rowOut + x] = 0;
+        }
+      }
+    }
+    return out;
+  }
+
+  function filterSmallComponents(mask, w, h, minArea) {
+    const n = w * h;
+    const visited = new Uint8Array(n);
+    const out = new Uint8Array(n);
+    const queue = new Int32Array(n);
+
+    for (let i = 0; i < n; i++) {
+      if (mask[i] && !visited[i]) {
+        let head = 0, tail = 0;
+        queue[tail++] = i;
+        visited[i] = 1;
+        while (head < tail) {
+          const idx = queue[head++];
+          const x = idx % w;
+          const y = (idx / w) | 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= h) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx;
+              if (nx < 0 || nx >= w) continue;
+              const ni = ny * w + nx;
+              if (!visited[ni] && mask[ni]) {
+                visited[ni] = 1;
+                queue[tail++] = ni;
+              }
+            }
+          }
+        }
+        if (tail >= minArea) {
+          for (let k = 0; k < tail; k++) out[queue[k]] = 255;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 3x3 可分离中值（二值多数滤波）
+  function median3x3(src, w, h) {
+    const tmp = new Uint8Array(w * h);
+    const out = new Uint8Array(w * h);
+    // 水平
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      tmp[row] = src[row];
+      tmp[row + w - 1] = src[row + w - 1];
+      for (let x = 1; x < w - 1; x++) {
+        const s = src[row + x - 1] + src[row + x] + src[row + x + 1];
+        tmp[row + x] = s >= 510 ? 255 : (s >= 255 ? 255 : 0);
+      }
+    }
+    // 垂直
+    for (let x = 0; x < w; x++) {
+      out[x] = tmp[x];
+      out[(h - 1) * w + x] = tmp[(h - 1) * w + x];
+      for (let y = 1; y < h - 1; y++) {
+        const i = y * w + x;
+        const s = tmp[i - w] + tmp[i] + tmp[i + w];
+        out[i] = s >= 255 ? 255 : 0;
+      }
+    }
+    return out;
+  }
+
+  function gaussianKernel(ksize, sigma) {
+    const k = new Float32Array(ksize);
+    const half = (ksize - 1) / 2;
+    let sum = 0;
+    for (let i = 0; i < ksize; i++) {
+      const x = i - half;
+      const v = Math.exp(-(x * x) / (2 * sigma * sigma));
+      k[i] = v;
+      sum += v;
+    }
+    for (let i = 0; i < ksize; i++) k[i] /= sum;
+    return k;
+  }
+
+  function gaussianBlur(src, w, h, ksize, sigma) {
+    const kernel = gaussianKernel(ksize, sigma);
+    const half = (ksize - 1) / 2;
+    const tmp = new Float32Array(w * h);
+    const out = new Uint8Array(w * h);
+
+    // 水平
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -half; k <= half; k++) {
+          let xx = x + k;
+          if (xx < 0) xx = 0;
+          else if (xx >= w) xx = w - 1;
+          acc += src[row + xx] * kernel[k + half];
+        }
+        tmp[row + x] = acc;
+      }
+    }
+    // 垂直
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -half; k <= half; k++) {
+          let yy = y + k;
+          if (yy < 0) yy = 0;
+          else if (yy >= h) yy = h - 1;
+          acc += tmp[yy * w + x] * kernel[k + half];
+        }
+        out[y * w + x] = Math.max(0, Math.min(255, Math.round(acc)));
+      }
+    }
+    return out;
+  }
+
+  // ========== 合成全分辨率结果 ==========
+  function buildFullResult(keepOrig) {
+    resultCanvas.width = origW;
+    resultCanvas.height = origH;
+
+    // 先把 alpha 放大到原图尺寸
+    const alphaSmallCanvas = document.createElement("canvas");
+    alphaSmallCanvas.width = workW;
+    alphaSmallCanvas.height = workH;
+    const asCtx = alphaSmallCanvas.getContext("2d");
+    const alphaImg = asCtx.createImageData(workW, workH);
+    for (let i = 0; i < workW * workH; i++) {
+      const a = alphaWork[i];
+      alphaImg.data[i * 4] = 255;
+      alphaImg.data[i * 4 + 1] = 255;
+      alphaImg.data[i * 4 + 2] = 255;
+      alphaImg.data[i * 4 + 3] = a;
+    }
+    asCtx.putImageData(alphaImg, 0, 0);
+
+    // 全分辨率原图
+    const origFull = document.createElement("canvas");
+    origFull.width = origW;
+    origFull.height = origH;
+    const ofCtx = origFull.getContext("2d");
+    ofCtx.drawImage(origImage, 0, 0, origW, origH);
+
+    // 颜色层
+    const colorFull = document.createElement("canvas");
+    colorFull.width = origW;
+    colorFull.height = origH;
+    const cfCtx = colorFull.getContext("2d");
+    if (keepOrig) {
+      cfCtx.drawImage(origFull, 0, 0);
+    } else {
+      cfCtx.fillStyle = `rgb(${targetRGB[0]},${targetRGB[1]},${targetRGB[2]})`;
+      cfCtx.fillRect(0, 0, origW, origH);
+    }
+
+    // 放大 alpha 画布
+    const alphaFull = document.createElement("canvas");
+    alphaFull.width = origW;
+    alphaFull.height = origH;
+    const afCtx = alphaFull.getContext("2d");
+    afCtx.imageSmoothingEnabled = true;
+    afCtx.drawImage(alphaSmallCanvas, 0, 0, origW, origH);
+
+    // 用 alpha 遮罩颜色层
+    cfCtx.globalCompositeOperation = "destination-in";
+    cfCtx.drawImage(alphaFull, 0, 0, origW, origH);
+
+    resultCtx.clearRect(0, 0, origW, origH);
+    resultCtx.drawImage(colorFull, 0, 0);
+  }
+
+  // ========== 右侧预览绘制 ==========
+  function makeCheckerPattern(ctx, size = 16) {
+    const c = document.createElement("canvas");
+    c.width = size * 2;
+    c.height = size * 2;
+    const x = c.getContext("2d");
+    x.fillStyle = "#eeeeee";
+    x.fillRect(0, 0, size * 2, size * 2);
+    x.fillStyle = "#cccccc";
+    x.fillRect(0, 0, size, size);
+    x.fillRect(size, size, size, size);
+    return ctx.createPattern(c, "repeat");
+  }
+
+  function drawResultPreview() {
+    if (!maskWork) return;
+    const cw = workW, ch = workH;
+    rightCanvas.width = cw;
+    rightCanvas.height = ch;
+    rightCtx.clearRect(0, 0, cw, ch);
+
+    if (previewBg === "mask") {
+      const img = rightCtx.createImageData(cw, ch);
+      for (let i = 0; i < cw * ch; i++) {
+        const v = maskWork[i];
+        img.data[i * 4] = v;
+        img.data[i * 4 + 1] = v;
+        img.data[i * 4 + 2] = v;
+        img.data[i * 4 + 3] = 255;
+      }
+      rightCtx.putImageData(img, 0, 0);
+      return;
+    }
+
+    if (previewBg === "white") {
+      rightCtx.fillStyle = "#ffffff";
+      rightCtx.fillRect(0, 0, cw, ch);
+    } else if (previewBg === "black") {
+      rightCtx.fillStyle = "#121212";
+      rightCtx.fillRect(0, 0, cw, ch);
+    } else {
+      rightCtx.fillStyle = makeCheckerPattern(rightCtx, 16);
+      rightCtx.fillRect(0, 0, cw, ch);
+    }
+
+    // 绘制提取结果（工作分辨率）
+    const layer = document.createElement("canvas");
+    layer.width = cw;
+    layer.height = ch;
+    const lctx = layer.getContext("2d");
+    const img = lctx.createImageData(cw, ch);
+
+    const keepOrig = chkKeepOrig.checked;
+    const tr = targetRGB[0], tg = targetRGB[1], tb = targetRGB[2];
+
+    for (let i = 0; i < cw * ch; i++) {
+      const a = alphaWork[i];
+      if (a === 0) continue;
+      const j = i * 4;
+      if (keepOrig) {
+        img.data[j] = srcData[j];
+        img.data[j + 1] = srcData[j + 1];
+        img.data[j + 2] = srcData[j + 2];
+      } else {
+        img.data[j] = tr;
+        img.data[j + 1] = tg;
+        img.data[j + 2] = tb;
+      }
+      img.data[j + 3] = a;
+    }
+    lctx.putImageData(img, 0, 0);
+    rightCtx.drawImage(layer, 0, 0);
+  }
+
+  // ========== 导出 ==========
+  function downloadBlob(blob, filename) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  }
+
+  function exportPNG(transparent) {
+    if (!origImage || !resultCanvas.width) {
+      toast("请先载入图片");
+      return;
+    }
+    let outCanvas = resultCanvas;
+    if (!transparent) {
+      outCanvas = document.createElement("canvas");
+      outCanvas.width = origW;
+      outCanvas.height = origH;
+      const ctx = outCanvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, origW, origH);
+      ctx.drawImage(resultCanvas, 0, 0);
+    }
+    outCanvas.toBlob(blob => {
+      if (!blob) { toast("导出失败"); return; }
+      downloadBlob(blob, transparent ? "purple_extracted_transparent.png" : "purple_extracted_white.png");
+      toast(transparent ? "已保存透明 PNG" : "已保存白底 PNG");
+    }, "image/png");
+  }
+
+  btnSaveTrans.addEventListener("click", () => exportPNG(true));
+  btnSaveWhite.addEventListener("click", () => exportPNG(false));
+
+  btnCopy.addEventListener("click", async () => {
+    if (!origImage || !resultCanvas.width) { toast("请先载入图片"); return; }
+    // 合成到白底以便剪贴板预览
+    const out = document.createElement("canvas");
+    out.width = origW;
+    out.height = origH;
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, origW, origH);
+    ctx.drawImage(resultCanvas, 0, 0);
+
+    out.toBlob(async blob => {
+      if (!blob) return;
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": blob })
+        ]);
+        toast("提取结果已复制到剪贴板");
+      } catch (err) {
+        toast("复制失败，请使用保存 PNG");
+      }
+    }, "image/png");
+  });
+
+  // ========== 初始化 ==========
+  updateSliderLabels();
+  updateColorUI();
+  // 默认给一个空白画布占位
+  leftCanvas.width = 600; leftCanvas.height = 400;
+  leftCtx.fillStyle = "#f0f2f5";
+  leftCtx.fillRect(0, 0, 600, 400);
+  leftCtx.fillStyle = "#9ca3af";
+  leftCtx.font = "18px sans-serif";
+  leftCtx.textAlign = "center";
+  leftCtx.fillText("按 Ctrl+V 粘贴图片，或点击左上角打开图片", 300, 200);
+})();
+</script>
+</body>
+</html>
