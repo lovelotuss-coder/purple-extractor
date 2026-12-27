@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>定向越野紫红色提取工具（支持图片/PDF）</title>
+<title>Orienteering Purple Extractor</title>
 <!-- PDF.js CDN -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
@@ -44,6 +44,7 @@
     font-size: 13px;
     cursor: pointer;
     transition: all .15s;
+    white-space: nowrap;
   }
   .btn:hover { background: #f0f2f6; border-color: #b8c2d0; }
   .btn.primary {
@@ -62,6 +63,23 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
+  .lang-switch {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .lang-switch .btn {
+    border: none;
+    border-radius: 0;
+    padding: 6px 10px;
+    font-weight: 600;
+  }
+  .lang-switch .btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
   .sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
   .spacer { flex: 1; }
   .bg-group {
@@ -69,6 +87,7 @@
     gap: 4px;
     align-items: center;
     font-size: 13px;
+    flex-wrap: wrap;
   }
   /* PDF 工具条 */
   #pdfBar {
@@ -181,6 +200,7 @@
     display: flex;
     justify-content: space-between;
     color: var(--muted);
+    gap: 6px;
   }
   .slider-head b { color: var(--text); font-family: Consolas, monospace; }
   input[type=range] {
@@ -218,48 +238,54 @@
 <body>
 
 <header>
-  <button class="btn primary" id="btnPaste">📋 粘贴图片 (Ctrl+V)</button>
-  <button class="btn" id="btnOpen">📂 打开图片/PDF</button>
+  <button class="btn primary" id="btnPaste" data-i18n="btnPaste">📋 粘贴图片 (Ctrl+V)</button>
+  <button class="btn" id="btnOpen" data-i18n="btnOpen">📂 打开图片/PDF</button>
   <input type="file" id="fileInput" accept="image/*,.pdf,application/pdf" style="display:none" />
 
-  <button class="btn" id="btnPick">💧 点击取色: 关闭</button>
-  <button class="btn" id="btnResetColor">🔄 默认紫红</button>
-  <button class="btn" id="btnPreset">✨ 推荐精细参数</button>
+  <button class="btn" id="btnPick" data-i18n="btnPickOff">💧 点击取色: 关闭</button>
+  <button class="btn" id="btnResetColor" data-i18n="btnResetColor">🔄 默认紫红</button>
+  <button class="btn" id="btnPreset" data-i18n="btnPreset">✨ 推荐精细参数</button>
 
   <div class="sep"></div>
-  <button class="btn" id="btnSaveTrans">💾 保存透明PNG</button>
-  <button class="btn" id="btnSaveWhite">💾 保存白底PNG</button>
-  <button class="btn" id="btnCopy">📋 复制结果</button>
+  <button class="btn" id="btnSaveTrans" data-i18n="btnSaveTrans">💾 保存透明PNG</button>
+  <button class="btn" id="btnSaveWhite" data-i18n="btnSaveWhite">💾 保存白底PNG</button>
+  <button class="btn" id="btnCopy" data-i18n="btnCopy">📋 复制结果</button>
 
   <div class="spacer"></div>
+
+  <div class="lang-switch" title="Language / 语言">
+    <button class="btn active" id="langZh" data-lang="zh">中文</button>
+    <button class="btn" id="langEn" data-lang="en">EN</button>
+  </div>
+
   <div class="bg-group">
-    <span>预览背景：</span>
-    <button class="btn active" data-bg="checker">棋盘透明</button>
-    <button class="btn" data-bg="white">白底</button>
-    <button class="btn" data-bg="black">黑底</button>
-    <button class="btn" data-bg="mask">二值掩膜</button>
+    <span data-i18n="previewBgLabel">预览背景：</span>
+    <button class="btn active" data-bg="checker" data-i18n="bgChecker">棋盘透明</button>
+    <button class="btn" data-bg="white" data-i18n="bgWhite">白底</button>
+    <button class="btn" data-bg="black" data-i18n="bgBlack">黑底</button>
+    <button class="btn" data-bg="mask" data-i18n="bgMask">二值掩膜</button>
   </div>
 </header>
 
 <!-- PDF 多页/清晰度工具栏 -->
 <div id="pdfBar">
   <span>📄 <b id="pdfFileName">PDF</b></span>
-  <button class="btn" id="btnPrevPage">◀ 上一页</button>
+  <button class="btn" id="btnPrevPage" data-i18n="btnPrevPage">◀ 上一页</button>
   <span id="pdfPageInfo">第 1 / 1 页</span>
-  <button class="btn" id="btnNextPage">下一页 ▶</button>
-  <span>渲染清晰度：</span>
+  <button class="btn" id="btnNextPage" data-i18n="btnNextPage">下一页 ▶</button>
+  <span data-i18n="pdfDpiLabel">渲染清晰度：</span>
   <select id="pdfDpi">
-    <option value="150">150 DPI（快）</option>
-    <option value="300" selected>300 DPI（推荐）</option>
-    <option value="400">400 DPI（超清，较慢）</option>
+    <option value="150" data-i18n="dpi150">150 DPI（快）</option>
+    <option value="300" selected data-i18n="dpi300">300 DPI（推荐）</option>
+    <option value="400" data-i18n="dpi400">400 DPI（超清，较慢）</option>
   </select>
 </div>
 
 <main>
   <section class="pane">
     <div class="pane-title">
-      <span>原图（支持图片/PDF，开启取色后点击紫红区域）</span>
-      <span id="origSize" style="color:#6b7280;font-weight:400;">未载入</span>
+      <span data-i18n="paneOrigTitle">原图（支持图片/PDF，开启取色后点击紫红区域）</span>
+      <span id="origSize" style="color:#6b7280;font-weight:400;" data-i18n="notLoaded">未载入</span>
     </div>
     <div class="canvas-wrap">
       <canvas id="leftCanvas"></canvas>
@@ -268,7 +294,7 @@
 
   <section class="pane">
     <div class="pane-title">
-      <span>紫红色提取结果预览</span>
+      <span data-i18n="paneResultTitle">紫红色提取结果预览</span>
       <span id="ratioInfo" style="color:#6b7280;font-weight:400;">-</span>
     </div>
     <div class="canvas-wrap">
@@ -279,55 +305,55 @@
 
 <section class="controls">
   <div class="color-row">
-    <span>当前目标颜色 RGB：</span>
+    <span data-i18n="targetColorLabel">当前目标颜色 RGB：</span>
     <span class="swatch" id="colorSwatch"></span>
     <b id="colorLabel" style="font-family:Consolas,monospace;">(165, 75, 140)</b>
     <label style="margin-left:14px;display:flex;align-items:center;gap:5px;cursor:pointer;">
       <input type="checkbox" id="chkKeepOrig" checked />
-      保留原图紫红色深浅（取消则填充统一纯紫红）
+      <span data-i18n="chkKeepOrig">保留原图紫红色深浅（取消则填充统一纯紫红）</span>
     </label>
   </div>
 
   <div class="sliders-grid">
     <div class="slider-item">
-      <div class="slider-head"><span>颜色容差 (Fuzziness)</span><b id="vFuzz">68</b></div>
+      <div class="slider-head"><span data-i18n="lblFuzz">颜色容差 (Fuzziness)</span><b id="vFuzz">68</b></div>
       <input type="range" id="sFuzz" min="15" max="130" value="68" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>色相容差 (Hue)</span><b id="vHue">18</b></div>
+      <div class="slider-head"><span data-i18n="lblHue">色相容差 (Hue)</span><b id="vHue">18</b></div>
       <input type="range" id="sHue" min="4" max="45" value="18" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>饱和度下限 (S)</span><b id="vSat">42</b></div>
+      <div class="slider-head"><span data-i18n="lblSat">饱和度下限 (S)</span><b id="vSat">42</b></div>
       <input type="range" id="sSat" min="5" max="180" value="42" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>明度下限 (V)</span><b id="vVal">50</b></div>
+      <div class="slider-head"><span data-i18n="lblVal">明度下限 (V)</span><b id="vVal">50</b></div>
       <input type="range" id="sVal" min="10" max="220" value="50" />
     </div>
 
     <div class="slider-item">
-      <div class="slider-head"><span>强阈值比例</span><b id="vStrong">0.62</b></div>
+      <div class="slider-head"><span data-i18n="lblStrong">强阈值比例</span><b id="vStrong">0.62</b></div>
       <input type="range" id="sStrong" min="0.30" max="0.95" step="0.01" value="0.62" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>去噪最小面积</span><b id="vArea">12</b></div>
+      <div class="slider-head"><span data-i18n="lblArea">去噪最小面积</span><b id="vArea">12</b></div>
       <input type="range" id="sArea" min="0" max="80" value="12" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>断线桥接</span><b id="vBridge">2</b></div>
+      <div class="slider-head"><span data-i18n="lblBridge">断线桥接</span><b id="vBridge">2</b></div>
       <input type="range" id="sBridge" min="0" max="5" value="2" />
     </div>
     <div class="slider-item">
-      <div class="slider-head"><span>边缘平滑</span><b id="vSmooth">1</b></div>
+      <div class="slider-head"><span data-i18n="lblSmooth">边缘平滑</span><b id="vSmooth">1</b></div>
       <input type="range" id="sSmooth" min="0" max="4" value="1" />
     </div>
   </div>
 </section>
 
 <footer>
-  <span id="status">提示：复制图片后按 Ctrl+V 粘贴，或点击【打开图片/PDF】。</span>
-  <span>纯浏览器本地处理 · 不上传服务器</span>
+  <span id="status"></span>
+  <span data-i18n="footerLocal">纯浏览器本地处理 · 不上传服务器</span>
 </footer>
 
 <div class="toast" id="toast"></div>
@@ -336,10 +362,147 @@
 (() => {
   "use strict";
 
-  // 配置 PDF.js worker
   if (window.pdfjsLib) {
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  // ================= i18n 字典 =================
+  const I18N = {
+    zh: {
+      title: "定向越野紫红色提取工具（支持图片/PDF）",
+      btnPaste: "📋 粘贴图片 (Ctrl+V)",
+      btnOpen: "📂 打开图片/PDF",
+      btnPickOff: "💧 点击取色: 关闭",
+      btnPickOn: "💧 点击取色: 开启中",
+      btnResetColor: "🔄 默认紫红",
+      btnPreset: "✨ 推荐精细参数",
+      btnSaveTrans: "💾 保存透明PNG",
+      btnSaveWhite: "💾 保存白底PNG",
+      btnCopy: "📋 复制结果",
+      previewBgLabel: "预览背景：",
+      bgChecker: "棋盘透明",
+      bgWhite: "白底",
+      bgBlack: "黑底",
+      bgMask: "二值掩膜",
+      btnPrevPage: "◀ 上一页",
+      btnNextPage: "下一页 ▶",
+      pdfDpiLabel: "渲染清晰度：",
+      dpi150: "150 DPI（快）",
+      dpi300: "300 DPI（推荐）",
+      dpi400: "400 DPI（超清，较慢）",
+      pageInfo: "第 {cur} / {total} 页",
+      paneOrigTitle: "原图（支持图片/PDF，开启取色后点击紫红区域）",
+      paneResultTitle: "紫红色提取结果预览",
+      notLoaded: "未载入",
+      targetColorLabel: "当前目标颜色 RGB：",
+      chkKeepOrig: "保留原图紫红色深浅（取消则填充统一纯紫红）",
+      lblFuzz: "颜色容差 (Fuzziness)",
+      lblHue: "色相容差 (Hue)",
+      lblSat: "饱和度下限 (S)",
+      lblVal: "明度下限 (V)",
+      lblStrong: "强阈值比例",
+      lblArea: "去噪最小面积",
+      lblBridge: "断线桥接",
+      lblSmooth: "边缘平滑",
+      footerLocal: "纯浏览器本地处理 · 不上传服务器",
+      ratioInfo: "提取占比 {pct}%",
+      canvasPlaceholder: "按 Ctrl+V 粘贴图片，或点击「打开图片/PDF」，也可直接拖入 PDF",
+      statusReady: "提示：复制图片后按 Ctrl+V 粘贴，或点击【打开图片/PDF】。",
+      statusPdfParsing: "正在解析 PDF：{name} ...",
+      statusPdfRendering: "正在渲染 PDF 第 {page}/{total} 页...",
+      statusLoaded: "已载入{label}：{w}×{h} 像素，工作尺寸 {ww}×{wh}。",
+      statusPicked: "已吸取坐标 ({x}, {y}) 颜色 RGB=({rgb})",
+      statusExtract: "提取占比 {pct}% | 容差={fuzz}, 色相={hueTol}, S>={sMin}, V>={vMin} | 强比例={strong}, 去噪面积={area}, 桥接={bridge}, 平滑={smooth}",
+      sourcePdfPage: "PDF {name} · 第 {page}/{total} 页",
+      toastNoClipboard: "剪贴板中没有图片或 PDF",
+      toastPasteFallback: "请直接按 Ctrl+V 粘贴图片",
+      toastUnsupportedFile: "不支持的文件类型，请选择图片或 PDF",
+      toastPdfJsMissing: "PDF.js 未加载，请检查网络后刷新页面",
+      toastPdfFail: "PDF 读取失败：{msg}",
+      toastPdfPageFail: "PDF 页面渲染失败：{msg}",
+      toastNeedImage: "请先载入图片或 PDF",
+      toastExportFail: "导出失败",
+      toastSavedTrans: "已保存透明 PNG",
+      toastSavedWhite: "已保存白底 PNG",
+      toastCopied: "提取结果已复制到剪贴板",
+      toastCopyFail: "复制失败，请使用保存 PNG",
+      statusPdfFailed: "PDF 读取失败：{msg}"
+    },
+    en: {
+      title: "Orienteering Purple Extractor (Image / PDF)",
+      btnPaste: "📋 Paste Image (Ctrl+V)",
+      btnOpen: "📂 Open Image / PDF",
+      btnPickOff: "💧 Pick Color: Off",
+      btnPickOn: "💧 Pick Color: On",
+      btnResetColor: "🔄 Default Purple",
+      btnPreset: "✨ Recommended Params",
+      btnSaveTrans: "💾 Save Transparent PNG",
+      btnSaveWhite: "💾 Save White PNG",
+      btnCopy: "📋 Copy Result",
+      previewBgLabel: "Preview BG:",
+      bgChecker: "Checker",
+      bgWhite: "White",
+      bgBlack: "Black",
+      bgMask: "Binary Mask",
+      btnPrevPage: "◀ Prev",
+      btnNextPage: "Next ▶",
+      pdfDpiLabel: "Render DPI:",
+      dpi150: "150 DPI (Fast)",
+      dpi300: "300 DPI (Recommended)",
+      dpi400: "400 DPI (Ultra, Slow)",
+      pageInfo: "Page {cur} / {total}",
+      paneOrigTitle: "Original (Image / PDF; enable picker and click purple area)",
+      paneResultTitle: "Purple Extraction Preview",
+      notLoaded: "Not loaded",
+      targetColorLabel: "Target Color RGB:",
+      chkKeepOrig: "Keep original purple shades (unchecked = solid target purple)",
+      lblFuzz: "Color Fuzziness",
+      lblHue: "Hue Tolerance",
+      lblSat: "Min Saturation (S)",
+      lblVal: "Min Value (V)",
+      lblStrong: "Strong Threshold Ratio",
+      lblArea: "Min Denoise Area",
+      lblBridge: "Bridge Gap Radius",
+      lblSmooth: "Edge Smoothing",
+      footerLocal: "100% local browser processing · No server upload",
+      ratioInfo: "Extracted: {pct}%",
+      canvasPlaceholder: "Press Ctrl+V to paste an image, click Open Image/PDF, or drag & drop a PDF",
+      statusReady: "Tip: Press Ctrl+V to paste an image, or click [Open Image/PDF].",
+      statusPdfParsing: "Parsing PDF: {name} ...",
+      statusPdfRendering: "Rendering PDF page {page}/{total}...",
+      statusLoaded: "Loaded{label}: {w}×{h} px, working size {ww}×{wh}.",
+      statusPicked: "Picked color at ({x}, {y}) RGB=({rgb})",
+      statusExtract: "Extracted {pct}% | Fuzz={fuzz}, Hue={hueTol}, S>={sMin}, V>={vMin} | Strong={strong}, Area={area}, Bridge={bridge}, Smooth={smooth}",
+      sourcePdfPage: "PDF {name} · Page {page}/{total}",
+      toastNoClipboard: "No image or PDF in clipboard",
+      toastPasteFallback: "Please press Ctrl+V to paste an image",
+      toastUnsupportedFile: "Unsupported file type. Please choose an image or PDF.",
+      toastPdfJsMissing: "PDF.js failed to load. Check network and refresh.",
+      toastPdfFail: "Failed to read PDF: {msg}",
+      toastPdfPageFail: "Failed to render PDF page: {msg}",
+      toastNeedImage: "Please load an image or PDF first",
+      toastExportFail: "Export failed",
+      toastSavedTrans: "Transparent PNG saved",
+      toastSavedWhite: "White-background PNG saved",
+      toastCopied: "Result copied to clipboard",
+      toastCopyFail: "Copy failed. Please save PNG instead.",
+      statusPdfFailed: "Failed to read PDF: {msg}"
+    }
+  };
+
+  let currentLang = "zh";
+  try {
+    const savedLang = localStorage.getItem("purple_extractor_lang");
+    if (savedLang === "en" || savedLang === "zh") currentLang = savedLang;
+  } catch (_) {}
+
+  function t(key, vars = {}) {
+    let str = (I18N[currentLang] && I18N[currentLang][key]) || I18N.zh[key] || key;
+    for (const k of Object.keys(vars)) {
+      str = str.replace(new RegExp(`\\{${k}\\}`, "g"), vars[k]);
+    }
+    return str;
   }
 
   // ========== DOM ==========
@@ -359,6 +522,9 @@
   const btnCopy = document.getElementById("btnCopy");
   const chkKeepOrig = document.getElementById("chkKeepOrig");
 
+  const langZh = document.getElementById("langZh");
+  const langEn = document.getElementById("langEn");
+
   const bgButtons = document.querySelectorAll("[data-bg]");
   const colorSwatch = document.getElementById("colorSwatch");
   const colorLabel = document.getElementById("colorLabel");
@@ -367,7 +533,6 @@
   const statusEl = document.getElementById("status");
   const toastEl = document.getElementById("toast");
 
-  // PDF UI
   const pdfBar = document.getElementById("pdfBar");
   const pdfFileNameEl = document.getElementById("pdfFileName");
   const pdfPageInfoEl = document.getElementById("pdfPageInfo");
@@ -387,7 +552,7 @@
   };
 
   // ========== 状态 ==========
-  let origImage = null;        // HTMLImageElement / HTMLCanvasElement
+  let origImage = null;
   let origW = 0, origH = 0;
 
   let workCanvas = document.createElement("canvas");
@@ -413,6 +578,11 @@
   let busy = false;
   let pendingUpdate = false;
 
+  // 最近状态缓存（便于切换语言时重绘状态栏）
+  let lastStatus = { key: "statusReady", vars: {} };
+  let lastRatioPct = null;
+  let lastLoadedLabel = "";
+
   // PDF 状态
   let pdfDoc = null;
   let pdfCurrentPage = 1;
@@ -421,15 +591,16 @@
   let pdfRendering = false;
 
   // ========== 工具 ==========
-  function toast(msg) {
-    toastEl.textContent = msg;
+  function toast(key, vars = {}) {
+    toastEl.textContent = t(key, vars);
     toastEl.classList.add("show");
     clearTimeout(toast._t);
     toast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
   }
 
-  function setStatus(msg) {
-    statusEl.textContent = msg;
+  function setStatus(key, vars = {}) {
+    lastStatus = { key, vars };
+    statusEl.textContent = t(key, vars);
   }
 
   function updateColorUI() {
@@ -461,6 +632,63 @@
     sliders.bridge.label.textContent = sliders.bridge.range.value;
     sliders.smooth.label.textContent = sliders.smooth.range.value;
   }
+
+  // ========== 语言切换 ==========
+  function drawPlaceholder() {
+    leftCanvas.width = 600;
+    leftCanvas.height = 400;
+    leftCtx.fillStyle = "#f0f2f5";
+    leftCtx.fillRect(0, 0, 600, 400);
+    leftCtx.fillStyle = "#9ca3af";
+    leftCtx.font = currentLang === "zh" ? "17px sans-serif" : "16px sans-serif";
+    leftCtx.textAlign = "center";
+    leftCtx.textBaseline = "middle";
+    leftCtx.fillText(t("canvasPlaceholder"), 300, 200);
+  }
+
+  function updatePdfPageInfoText() {
+    if (!pdfDoc) return;
+    pdfPageInfoEl.textContent = t("pageInfo", { cur: pdfCurrentPage, total: pdfTotalPages });
+  }
+
+  function applyLanguage(lang) {
+    currentLang = lang;
+    try { localStorage.setItem("purple_extractor_lang", lang); } catch (_) {}
+
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = t("title");
+
+    langZh.classList.toggle("active", lang === "zh");
+    langEn.classList.toggle("active", lang === "en");
+
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const key = el.getAttribute("data-i18n");
+      el.textContent = t(key);
+    });
+
+    // 动态按钮 / 下拉选项特殊处理
+    btnPick.textContent = picking ? t("btnPickOn") : t("btnPickOff");
+
+    // PDF 页码
+    if (pdfDoc) updatePdfPageInfoText();
+
+    // 占比信息
+    if (lastRatioPct !== null) {
+      ratioInfoEl.textContent = t("ratioInfo", { pct: lastRatioPct });
+    }
+
+    // 未载入时更新占位提示与尺寸标签
+    if (!origImage) {
+      origSizeEl.textContent = t("notLoaded");
+      drawPlaceholder();
+    }
+
+    // 状态栏翻译
+    setStatus(lastStatus.key, lastStatus.vars);
+  }
+
+  langZh.addEventListener("click", () => applyLanguage("zh"));
+  langEn.addEventListener("click", () => applyLanguage("en"));
 
   // ========== 颜色转换 ==========
   function rgbToHsvCv(r, g, b) {
@@ -501,7 +729,7 @@
     return [L * 2.55, a + 128, b2 + 128];
   }
 
-  // ========== 文件统一入口 ==========
+  // ========== 文件入口 ==========
   function handleFile(file) {
     if (!file) return;
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
@@ -512,15 +740,15 @@
       const img = new Image();
       img.onload = () => {
         URL.revokeObjectURL(img.src);
-        onImageLoaded(img);
+        onImageLoaded(img, "");
       };
       img.src = URL.createObjectURL(file);
     } else {
-      toast("不支持的文件类型，请选择图片或 PDF");
+      toast("toastUnsupportedFile");
     }
   }
 
-  // ========== PDF 加载与渲染 ==========
+  // ========== PDF 加载 ==========
   function clearPdfState() {
     pdfDoc = null;
     pdfCurrentPage = 1;
@@ -531,11 +759,11 @@
 
   async function loadPdfFile(file) {
     if (!window.pdfjsLib) {
-      toast("PDF.js 未加载，请检查网络后刷新页面");
+      toast("toastPdfJsMissing");
       return;
     }
     try {
-      setStatus(`正在解析 PDF：${file.name} ...`);
+      setStatus("statusPdfParsing", { name: file.name });
       const buffer = await file.arrayBuffer();
       const loadingTask = pdfjsLib.getDocument({ data: buffer });
       pdfDoc = await loadingTask.promise;
@@ -548,14 +776,14 @@
       await renderPdfPage(pdfCurrentPage);
     } catch (e) {
       console.error(e);
-      toast("PDF 读取失败：" + e.message);
-      setStatus("PDF 读取失败：" + e.message);
+      toast("toastPdfFail", { msg: e.message });
+      setStatus("statusPdfFailed", { msg: e.message });
     }
   }
 
   function updatePdfBar() {
     if (!pdfDoc) return;
-    pdfPageInfoEl.textContent = `第 ${pdfCurrentPage} / ${pdfTotalPages} 页`;
+    updatePdfPageInfoText();
     btnPrevPage.disabled = pdfCurrentPage <= 1;
     btnNextPage.disabled = pdfCurrentPage >= pdfTotalPages;
   }
@@ -564,13 +792,13 @@
     if (!pdfDoc || pdfRendering) return;
     pdfRendering = true;
     try {
-      setStatus(`正在渲染 PDF 第 ${pageNum}/${pdfTotalPages} 页...`);
+      setStatus("statusPdfRendering", { page: pageNum, total: pdfTotalPages });
       const page = await pdfDoc.getPage(pageNum);
       const dpi = Number(pdfDpiSelect.value) || 300;
       const scale = dpi / 72;
 
       let viewport = page.getViewport({ scale });
-      const MAX_DIM = 4200; // 防止内存过大
+      const MAX_DIM = 4200;
       const maxSide = Math.max(viewport.width, viewport.height);
       if (maxSide > MAX_DIM) {
         const adj = MAX_DIM / maxSide;
@@ -582,16 +810,16 @@
       canvas.height = Math.max(1, Math.floor(viewport.height));
       const ctx = canvas.getContext("2d");
 
-      // PDF 默认透明，铺白底模拟纸张
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       await page.render({ canvasContext: ctx, viewport }).promise;
 
-      onImageLoaded(canvas, `PDF ${pdfName} · 第 ${pageNum}/${pdfTotalPages} 页`);
+      const label = t("sourcePdfPage", { name: pdfName, page: pageNum, total: pdfTotalPages });
+      onImageLoaded(canvas, label);
     } catch (e) {
       console.error(e);
-      toast("PDF 页面渲染失败：" + e.message);
+      toast("toastPdfPageFail", { msg: e.message });
     } finally {
       pdfRendering = false;
     }
@@ -614,9 +842,7 @@
   });
 
   pdfDpiSelect.addEventListener("change", async () => {
-    if (pdfDoc) {
-      await renderPdfPage(pdfCurrentPage);
-    }
+    if (pdfDoc) await renderPdfPage(pdfCurrentPage);
   });
 
   // ========== 载入图像/画布 ==========
@@ -665,8 +891,9 @@
     leftCtx.clearRect(0, 0, workW, workH);
     leftCtx.drawImage(img, 0, 0, workW, workH);
 
-    const label = sourceLabel ? `（${sourceLabel}）` : "";
-    setStatus(`已载入${label}：${origW}×${origH} 像素，工作尺寸 ${workW}×${workH}。`);
+    const label = sourceLabel ? ` (${sourceLabel})` : "";
+    lastLoadedLabel = label;
+    setStatus("statusLoaded", { label, w: origW, h: origH, ww: workW, wh: workH });
     scheduleUpdate(true);
   }
 
@@ -689,12 +916,12 @@
             return;
           }
         }
-        toast("剪贴板中没有图片或 PDF");
+        toast("toastNoClipboard");
       } else {
-        toast("请直接按 Ctrl+V 粘贴图片");
+        toast("toastPasteFallback");
       }
     } catch (e) {
-      toast("请直接按 Ctrl+V 粘贴图片");
+      toast("toastPasteFallback");
     }
   }
 
@@ -734,7 +961,7 @@
     picking = !picking;
     leftCanvas.classList.toggle("picking", picking);
     btnPick.classList.toggle("active", picking);
-    btnPick.textContent = picking ? "💧 点击取色: 开启中" : "💧 点击取色: 关闭";
+    btnPick.textContent = picking ? t("btnPickOn") : t("btnPickOff");
   });
 
   leftCanvas.addEventListener("click", (e) => {
@@ -748,7 +975,7 @@
     const idx = (y * workW + x) * 4;
     targetRGB = [srcData[idx], srcData[idx + 1], srcData[idx + 2]];
     updateColorUI();
-    setStatus(`已吸取坐标 (${x}, ${y}) 颜色 RGB=(${targetRGB.join(", ")})`);
+    setStatus("statusPicked", { x, y, rgb: targetRGB.join(", ") });
     scheduleUpdate(true);
   });
 
@@ -788,7 +1015,7 @@
     });
   });
 
-  // ========== 调度更新 ==========
+  // ========== 调度 ==========
   function scheduleUpdate(immediate) {
     if (!origImage) return;
     if (busy) { pendingUpdate = true; return; }
@@ -851,7 +1078,6 @@
         }
       }
 
-      // 滞后连通重建
       const mask = new Uint8Array(n);
       const visited = new Uint8Array(n);
       const queue = new Int32Array(n);
@@ -921,7 +1147,6 @@
         }
       }
 
-      // 断线桥接
       let curMask = mask;
       if (p.bridge > 0) {
         const r = p.bridge;
@@ -930,12 +1155,10 @@
         curMask = morphDilate(curMask, w, h, 1);
       }
 
-      // 连通域面积过滤
       if (p.minArea > 0) {
         curMask = filterSmallComponents(curMask, w, h, p.minArea);
       }
 
-      // 平滑
       let alpha;
       if (p.smooth > 0) {
         const med = median3x3(curMask, w, h);
@@ -955,15 +1178,24 @@
 
       let count = 0;
       for (let i = 0; i < n; i++) if (maskWork[i]) count++;
-      ratioInfoEl.textContent = `提取占比 ${(count / n * 100).toFixed(2)}%`;
+      const pct = (count / n * 100).toFixed(2);
+      lastRatioPct = pct;
+      ratioInfoEl.textContent = t("ratioInfo", { pct });
 
       buildFullResult(p.keepOrig);
       drawResultPreview();
 
-      setStatus(
-        `提取占比 ${(count / n * 100).toFixed(2)}% | 容差=${p.fuzz}, 色相=${p.hueTol}, ` +
-        `S>=${p.sMin}, V>=${p.vMin} | 强比例=${p.strongRatio.toFixed(2)}, 去噪面积=${p.minArea}, 桥接=${p.bridge}, 平滑=${p.smooth}`
-      );
+      setStatus("statusExtract", {
+        pct,
+        fuzz: p.fuzz,
+        hueTol: p.hueTol,
+        sMin: p.sMin,
+        vMin: p.vMin,
+        strong: p.strongRatio.toFixed(2),
+        area: p.minArea,
+        bridge: p.bridge,
+        smooth: p.smooth
+      });
     } finally {
       busy = false;
       if (pendingUpdate) {
@@ -973,7 +1205,7 @@
     }
   }
 
-  // ========== 形态学 / 滤波 ==========
+  // ========== 形态学/滤波 ==========
   function makeCircleOffsets(r) {
     const offs = [];
     const r2 = r * r;
@@ -1184,7 +1416,7 @@
     resultCtx.drawImage(colorFull, 0, 0);
   }
 
-  // ========== 预览绘制 ==========
+  // ========== 预览 ==========
   function makeCheckerPattern(ctx, size = 16) {
     const c = document.createElement("canvas");
     c.width = size * 2;
@@ -1268,7 +1500,7 @@
 
   function exportPNG(transparent) {
     if (!origImage || !resultCanvas.width) {
-      toast("请先载入图片或 PDF");
+      toast("toastNeedImage");
       return;
     }
     let outCanvas = resultCanvas;
@@ -1282,9 +1514,9 @@
       ctx.drawImage(resultCanvas, 0, 0);
     }
     outCanvas.toBlob(blob => {
-      if (!blob) { toast("导出失败"); return; }
+      if (!blob) { toast("toastExportFail"); return; }
       downloadBlob(blob, transparent ? "purple_extracted_transparent.png" : "purple_extracted_white.png");
-      toast(transparent ? "已保存透明 PNG" : "已保存白底 PNG");
+      toast(transparent ? "toastSavedTrans" : "toastSavedWhite");
     }, "image/png");
   }
 
@@ -1292,7 +1524,7 @@
   btnSaveWhite.addEventListener("click", () => exportPNG(false));
 
   btnCopy.addEventListener("click", async () => {
-    if (!origImage || !resultCanvas.width) { toast("请先载入图片或 PDF"); return; }
+    if (!origImage || !resultCanvas.width) { toast("toastNeedImage"); return; }
     const out = document.createElement("canvas");
     out.width = origW;
     out.height = origH;
@@ -1307,9 +1539,9 @@
         await navigator.clipboard.write([
           new ClipboardItem({ "image/png": blob })
         ]);
-        toast("提取结果已复制到剪贴板");
+        toast("toastCopied");
       } catch (err) {
-        toast("复制失败，请使用保存 PNG");
+        toast("toastCopyFail");
       }
     }, "image/png");
   });
@@ -1317,13 +1549,7 @@
   // ========== 初始化 ==========
   updateSliderLabels();
   updateColorUI();
-  leftCanvas.width = 600; leftCanvas.height = 400;
-  leftCtx.fillStyle = "#f0f2f5";
-  leftCtx.fillRect(0, 0, 600, 400);
-  leftCtx.fillStyle = "#9ca3af";
-  leftCtx.font = "18px sans-serif";
-  leftCtx.textAlign = "center";
-  leftCtx.fillText("按 Ctrl+V 粘贴图片，或点击「打开图片/PDF」，也可直接拖入 PDF", 300, 200);
+  applyLanguage(currentLang);
 })();
 </script>
 </body>
