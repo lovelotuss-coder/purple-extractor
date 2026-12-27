@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>定向越野紫红色提取工具（网页版）</title>
+<title>定向越野紫红色提取工具（支持图片/PDF）</title>
+<!-- PDF.js CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -56,6 +58,10 @@
     color: var(--accent-dark);
     font-weight: 600;
   }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
   .sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
   .spacer { flex: 1; }
   .bg-group {
@@ -63,6 +69,31 @@
     gap: 4px;
     align-items: center;
     font-size: 13px;
+  }
+  /* PDF 工具条 */
+  #pdfBar {
+    display: none;
+    background: #fdf2fa;
+    border-bottom: 1px solid #f0cfe5;
+    padding: 7px 14px;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  #pdfBar.show { display: flex; }
+  #pdfBar select {
+    padding: 4px 8px;
+    border: 1px solid #d6b5cc;
+    border-radius: 5px;
+    background: #fff;
+    font-size: 13px;
+  }
+  #pdfPageInfo {
+    font-weight: 600;
+    color: var(--accent-dark);
+    min-width: 110px;
+    text-align: center;
   }
   main {
     flex: 1;
@@ -90,6 +121,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
   }
   .canvas-wrap {
     flex: 1;
@@ -187,8 +219,8 @@
 
 <header>
   <button class="btn primary" id="btnPaste">📋 粘贴图片 (Ctrl+V)</button>
-  <button class="btn" id="btnOpen">📂 打开图片</button>
-  <input type="file" id="fileInput" accept="image/*" style="display:none" />
+  <button class="btn" id="btnOpen">📂 打开图片/PDF</button>
+  <input type="file" id="fileInput" accept="image/*,.pdf,application/pdf" style="display:none" />
 
   <button class="btn" id="btnPick">💧 点击取色: 关闭</button>
   <button class="btn" id="btnResetColor">🔄 默认紫红</button>
@@ -209,10 +241,24 @@
   </div>
 </header>
 
+<!-- PDF 多页/清晰度工具栏 -->
+<div id="pdfBar">
+  <span>📄 <b id="pdfFileName">PDF</b></span>
+  <button class="btn" id="btnPrevPage">◀ 上一页</button>
+  <span id="pdfPageInfo">第 1 / 1 页</span>
+  <button class="btn" id="btnNextPage">下一页 ▶</button>
+  <span>渲染清晰度：</span>
+  <select id="pdfDpi">
+    <option value="150">150 DPI（快）</option>
+    <option value="300" selected>300 DPI（推荐）</option>
+    <option value="400">400 DPI（超清，较慢）</option>
+  </select>
+</div>
+
 <main>
   <section class="pane">
     <div class="pane-title">
-      <span>原图（开启取色后，点击紫红区域吸取颜色）</span>
+      <span>原图（支持图片/PDF，开启取色后点击紫红区域）</span>
       <span id="origSize" style="color:#6b7280;font-weight:400;">未载入</span>
     </div>
     <div class="canvas-wrap">
@@ -280,7 +326,7 @@
 </section>
 
 <footer>
-  <span id="status">提示：复制一张图片后按 Ctrl+V 粘贴，或点击【打开图片】。</span>
+  <span id="status">提示：复制图片后按 Ctrl+V 粘贴，或点击【打开图片/PDF】。</span>
   <span>纯浏览器本地处理 · 不上传服务器</span>
 </footer>
 
@@ -289,6 +335,12 @@
 <script>
 (() => {
   "use strict";
+
+  // 配置 PDF.js worker
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
 
   // ========== DOM ==========
   const leftCanvas = document.getElementById("leftCanvas");
@@ -315,6 +367,14 @@
   const statusEl = document.getElementById("status");
   const toastEl = document.getElementById("toast");
 
+  // PDF UI
+  const pdfBar = document.getElementById("pdfBar");
+  const pdfFileNameEl = document.getElementById("pdfFileName");
+  const pdfPageInfoEl = document.getElementById("pdfPageInfo");
+  const btnPrevPage = document.getElementById("btnPrevPage");
+  const btnNextPage = document.getElementById("btnNextPage");
+  const pdfDpiSelect = document.getElementById("pdfDpi");
+
   const sliders = {
     fuzz:   { range: document.getElementById("sFuzz"),   label: document.getElementById("vFuzz") },
     hue:    { range: document.getElementById("sHue"),    label: document.getElementById("vHue") },
@@ -327,7 +387,7 @@
   };
 
   // ========== 状态 ==========
-  let origImage = null;        // HTMLImageElement / ImageBitmap
+  let origImage = null;        // HTMLImageElement / HTMLCanvasElement
   let origW = 0, origH = 0;
 
   let workCanvas = document.createElement("canvas");
@@ -335,7 +395,6 @@
   let workW = 0, workH = 0;
   let workScale = 1.0;
 
-  // 缓存源图 RGBA、HSV、Lab
   let srcData = null;
   let hsvArr = null;
   let labArr = null;
@@ -344,17 +403,24 @@
   let picking = false;
   let previewBg = "checker";
 
-  let maskWork = null;      // Uint8Array 0/255 (工作分辨率)
-  let alphaWork = null;     // Uint8Array 0..255 (工作分辨率)
+  let maskWork = null;
+  let alphaWork = null;
 
-  let resultCanvas = document.createElement("canvas"); // 全分辨率 RGBA
+  let resultCanvas = document.createElement("canvas");
   let resultCtx = resultCanvas.getContext("2d");
 
   let updateTimer = null;
   let busy = false;
   let pendingUpdate = false;
 
-  // ========== 工具函数 ==========
+  // PDF 状态
+  let pdfDoc = null;
+  let pdfCurrentPage = 1;
+  let pdfTotalPages = 0;
+  let pdfName = "";
+  let pdfRendering = false;
+
+  // ========== 工具 ==========
   function toast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add("show");
@@ -396,8 +462,7 @@
     sliders.smooth.label.textContent = sliders.smooth.range.value;
   }
 
-  // ========== 颜色转换（OpenCV 风格） ==========
-  // RGB(0..255) -> HSV: H[0..180], S[0..255], V[0..255]
+  // ========== 颜色转换 ==========
   function rgbToHsvCv(r, g, b) {
     const rn = r / 255, gn = g / 255, bn = b / 255;
     const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
@@ -409,12 +474,11 @@
       if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0));
       else if (max === gn) h = ((bn - rn) / d + 2);
       else h = ((rn - gn) / d + 4);
-      h *= 60; // 0..360
+      h *= 60;
     }
-    return [h / 2, s, v]; // H 0..180
+    return [h / 2, s, v];
   }
 
-  // 预计算 sRGB 线性化表
   const SRGB_LUT = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
     const v = i / 255;
@@ -423,8 +487,6 @@
   function fLab(t) {
     return t > 0.008856451679 ? Math.cbrt(t) : (7.787037037 * t + 16 / 116);
   }
-
-  // RGB -> Lab (OpenCV 8bit: L*255/100, a+128, b+128)
   function rgbToLabCv(r, g, b) {
     const rl = SRGB_LUT[r], gl = SRGB_LUT[g], bl = SRGB_LUT[b];
     const X = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
@@ -439,42 +501,141 @@
     return [L * 2.55, a + 128, b2 + 128];
   }
 
-  // ========== 载入图片 ==========
-  function loadImageFromSource(source) {
-    // source 可为 HTMLImageElement、ImageBitmap、Blob URL
-    if (source instanceof HTMLImageElement) {
-      onImageLoaded(source);
-    } else if (source instanceof ImageBitmap) {
-      // 画到 canvas 再转 image
-      const c = document.createElement("canvas");
-      c.width = source.width; c.height = source.height;
-      c.getContext("2d").drawImage(source, 0, 0);
+  // ========== 文件统一入口 ==========
+  function handleFile(file) {
+    if (!file) return;
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      loadPdfFile(file);
+    } else if (file.type.startsWith("image/")) {
+      clearPdfState();
       const img = new Image();
-      img.onload = () => onImageLoaded(img);
-      img.src = c.toDataURL("image/png");
+      img.onload = () => {
+        URL.revokeObjectURL(img.src);
+        onImageLoaded(img);
+      };
+      img.src = URL.createObjectURL(file);
+    } else {
+      toast("不支持的文件类型，请选择图片或 PDF");
     }
   }
 
-  function onImageLoaded(img) {
+  // ========== PDF 加载与渲染 ==========
+  function clearPdfState() {
+    pdfDoc = null;
+    pdfCurrentPage = 1;
+    pdfTotalPages = 0;
+    pdfName = "";
+    pdfBar.classList.remove("show");
+  }
+
+  async function loadPdfFile(file) {
+    if (!window.pdfjsLib) {
+      toast("PDF.js 未加载，请检查网络后刷新页面");
+      return;
+    }
+    try {
+      setStatus(`正在解析 PDF：${file.name} ...`);
+      const buffer = await file.arrayBuffer();
+      const loadingTask = pdfjsLib.getDocument({ data: buffer });
+      pdfDoc = await loadingTask.promise;
+      pdfTotalPages = pdfDoc.numPages;
+      pdfCurrentPage = 1;
+      pdfName = file.name;
+      pdfFileNameEl.textContent = file.name;
+      pdfBar.classList.add("show");
+      updatePdfBar();
+      await renderPdfPage(pdfCurrentPage);
+    } catch (e) {
+      console.error(e);
+      toast("PDF 读取失败：" + e.message);
+      setStatus("PDF 读取失败：" + e.message);
+    }
+  }
+
+  function updatePdfBar() {
+    if (!pdfDoc) return;
+    pdfPageInfoEl.textContent = `第 ${pdfCurrentPage} / ${pdfTotalPages} 页`;
+    btnPrevPage.disabled = pdfCurrentPage <= 1;
+    btnNextPage.disabled = pdfCurrentPage >= pdfTotalPages;
+  }
+
+  async function renderPdfPage(pageNum) {
+    if (!pdfDoc || pdfRendering) return;
+    pdfRendering = true;
+    try {
+      setStatus(`正在渲染 PDF 第 ${pageNum}/${pdfTotalPages} 页...`);
+      const page = await pdfDoc.getPage(pageNum);
+      const dpi = Number(pdfDpiSelect.value) || 300;
+      const scale = dpi / 72;
+
+      let viewport = page.getViewport({ scale });
+      const MAX_DIM = 4200; // 防止内存过大
+      const maxSide = Math.max(viewport.width, viewport.height);
+      if (maxSide > MAX_DIM) {
+        const adj = MAX_DIM / maxSide;
+        viewport = page.getViewport({ scale: scale * adj });
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext("2d");
+
+      // PDF 默认透明，铺白底模拟纸张
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      onImageLoaded(canvas, `PDF ${pdfName} · 第 ${pageNum}/${pdfTotalPages} 页`);
+    } catch (e) {
+      console.error(e);
+      toast("PDF 页面渲染失败：" + e.message);
+    } finally {
+      pdfRendering = false;
+    }
+  }
+
+  btnPrevPage.addEventListener("click", async () => {
+    if (pdfDoc && pdfCurrentPage > 1) {
+      pdfCurrentPage--;
+      updatePdfBar();
+      await renderPdfPage(pdfCurrentPage);
+    }
+  });
+
+  btnNextPage.addEventListener("click", async () => {
+    if (pdfDoc && pdfCurrentPage < pdfTotalPages) {
+      pdfCurrentPage++;
+      updatePdfBar();
+      await renderPdfPage(pdfCurrentPage);
+    }
+  });
+
+  pdfDpiSelect.addEventListener("change", async () => {
+    if (pdfDoc) {
+      await renderPdfPage(pdfCurrentPage);
+    }
+  });
+
+  // ========== 载入图像/画布 ==========
+  function onImageLoaded(img, sourceLabel) {
     origImage = img;
     origW = img.naturalWidth || img.width;
     origH = img.naturalHeight || img.height;
     origSizeEl.textContent = `${origW} × ${origH}`;
 
-    // 设置工作分辨率（最长边 <= 2200，兼顾细线与速度）
     const MAX_WORK = 2200;
-    if (Math.max(origW, origH) > MAX_WORK) {
-      workScale = MAX_WORK / Math.max(origW, origH);
-    } else {
-      workScale = 1.0;
-    }
+    workScale = Math.max(origW, origH) > MAX_WORK
+      ? MAX_WORK / Math.max(origW, origH)
+      : 1.0;
+
     workW = Math.max(1, Math.round(origW * workScale));
     workH = Math.max(1, Math.round(origH * workScale));
 
     workCanvas.width = workW;
     workCanvas.height = workH;
-
-    // 缩小采样用高质量
     workCtx.imageSmoothingEnabled = true;
     workCtx.imageSmoothingQuality = "high";
     workCtx.drawImage(img, 0, 0, workW, workH);
@@ -482,7 +643,6 @@
     const imgData = workCtx.getImageData(0, 0, workW, workH);
     srcData = imgData.data;
 
-    // 预计算 HSV / Lab
     const n = workW * workH;
     hsvArr = new Uint8Array(n * 3);
     labArr = new Uint8Array(n * 3);
@@ -500,17 +660,17 @@
       labArr[i * 3 + 2] = Math.max(0, Math.min(255, Math.round(lab[2])));
     }
 
-    // 绘制左侧原图
     leftCanvas.width = workW;
     leftCanvas.height = workH;
     leftCtx.clearRect(0, 0, workW, workH);
     leftCtx.drawImage(img, 0, 0, workW, workH);
 
-    setStatus(`已载入图片：${origW}×${origH} 像素，工作尺寸 ${workW}×${workH}。`);
+    const label = sourceLabel ? `（${sourceLabel}）` : "";
+    setStatus(`已载入${label}：${origW}×${origH} 像素，工作尺寸 ${workW}×${workH}。`);
     scheduleUpdate(true);
   }
 
-  // ========== 粘贴 & 打开 ==========
+  // ========== 粘贴 / 打开 / 拖拽 ==========
   async function pasteFromClipboard() {
     try {
       if (navigator.clipboard && navigator.clipboard.read) {
@@ -519,18 +679,22 @@
           const imageType = item.types.find(t => t.startsWith("image/"));
           if (imageType) {
             const blob = await item.getType(imageType);
-            const img = new Image();
-            img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
-            img.src = URL.createObjectURL(blob);
+            handleFile(new File([blob], "clipboard.png", { type: imageType }));
+            return;
+          }
+          const pdfType = item.types.find(t => t === "application/pdf");
+          if (pdfType) {
+            const blob = await item.getType(pdfType);
+            handleFile(new File([blob], "clipboard.pdf", { type: "application/pdf" }));
             return;
           }
         }
-        toast("剪贴板中没有图片");
+        toast("剪贴板中没有图片或 PDF");
       } else {
-        toast("当前浏览器不支持按钮读剪贴板，请直接按 Ctrl+V");
+        toast("请直接按 Ctrl+V 粘贴图片");
       }
     } catch (e) {
-      toast("请直接按 Ctrl+V 粘贴图片（浏览器可能限制按钮读取）");
+      toast("请直接按 Ctrl+V 粘贴图片");
     }
   }
 
@@ -538,14 +702,14 @@
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
     for (const item of items) {
-      if (item.type.startsWith("image/")) {
+      if (item.kind === "file") {
         const file = item.getAsFile();
         if (!file) continue;
-        const img = new Image();
-        img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
-        img.src = URL.createObjectURL(file);
-        e.preventDefault();
-        return;
+        if (file.type.startsWith("image/") || file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+          handleFile(file);
+          e.preventDefault();
+          return;
+        }
       }
     }
   });
@@ -554,23 +718,15 @@
   btnOpen.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {
     const file = fileInput.files && fileInput.files[0];
-    if (!file) return;
-    const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
-    img.src = URL.createObjectURL(file);
+    if (file) handleFile(file);
     fileInput.value = "";
   });
 
-  // 拖拽上传
   document.addEventListener("dragover", e => e.preventDefault());
   document.addEventListener("drop", e => {
     e.preventDefault();
     const file = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (file && file.type.startsWith("image/")) {
-      const img = new Image();
-      img.onload = () => { URL.revokeObjectURL(img.src); onImageLoaded(img); };
-      img.src = URL.createObjectURL(file);
-    }
+    if (file) handleFile(file);
   });
 
   // ========== 取色 ==========
@@ -643,7 +799,7 @@
     }, immediate ? 10 : 80);
   }
 
-  // ========== 核心算法 ==========
+  // ========== 核心提取算法 ==========
   function runExtract() {
     if (!srcData) return;
     busy = true;
@@ -651,7 +807,6 @@
       const p = readParams();
       const w = workW, h = workH, n = w * h;
 
-      // 目标 HSV / Lab
       const tHsv = rgbToHsvCv(targetRGB[0], targetRGB[1], targetRGB[2]);
       const tLab = rgbToLabCv(targetRGB[0], targetRGB[1], targetRGB[2]);
       const H0 = tHsv[0];
@@ -696,13 +851,12 @@
         }
       }
 
-      // 1) 滞后连通重建 + 孤立强块保留
+      // 滞后连通重建
       const mask = new Uint8Array(n);
       const visited = new Uint8Array(n);
       const queue = new Int32Array(n);
       const isolatedMin = Math.max(8, Math.floor(p.minArea / 2));
 
-      // 从所有 strong 像素开始，通过 weak|strong 扩散
       let qHead = 0, qTail = 0;
       for (let i = 0; i < n; i++) {
         if (strong[i] && !visited[i]) {
@@ -715,8 +869,6 @@
         const idx = queue[qHead++];
         const x = idx % w;
         const y = (idx / w) | 0;
-
-        // 8 邻域
         for (let dy = -1; dy <= 1; dy++) {
           const ny = y + dy;
           if (ny < 0 || ny >= h) continue;
@@ -734,12 +886,10 @@
         }
       }
 
-      // 处理未连到 weak 的纯强连通块：计算面积，够大则保留
       if (isolatedMin > 0) {
         const compQueue = new Int32Array(n);
         for (let i = 0; i < n; i++) {
           if (strong[i] && !visited[i]) {
-            // BFS 统计该纯强连通块
             let head = 0, tail = 0;
             compQueue[tail++] = i;
             visited[i] = 1;
@@ -771,7 +921,7 @@
         }
       }
 
-      // 2) 断线桥接：MORPH_CLOSE (dilate -> erode) + 一次 3x3 dilate
+      // 断线桥接
       let curMask = mask;
       if (p.bridge > 0) {
         const r = p.bridge;
@@ -780,15 +930,14 @@
         curMask = morphDilate(curMask, w, h, 1);
       }
 
-      // 3) 连通域面积过滤
+      // 连通域面积过滤
       if (p.minArea > 0) {
         curMask = filterSmallComponents(curMask, w, h, p.minArea);
       }
 
-      // 4) 平滑生成 alpha
+      // 平滑
       let alpha;
       if (p.smooth > 0) {
-        // 3x3 中值（二值下等价于多数滤波，可分离）
         const med = median3x3(curMask, w, h);
         const ksize = 2 * p.smooth + 1;
         const sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8;
@@ -804,15 +953,11 @@
       maskWork = curMask;
       alphaWork = alpha;
 
-      // 统计占比
       let count = 0;
       for (let i = 0; i < n; i++) if (maskWork[i]) count++;
       ratioInfoEl.textContent = `提取占比 ${(count / n * 100).toFixed(2)}%`;
 
-      // 生成全分辨率结果
       buildFullResult(p.keepOrig);
-
-      // 绘制右侧预览
       drawResultPreview();
 
       setStatus(
@@ -828,7 +973,7 @@
     }
   }
 
-  // ========== 形态学 / 滤波辅助 ==========
+  // ========== 形态学 / 滤波 ==========
   function makeCircleOffsets(r) {
     const offs = [];
     const r2 = r * r;
@@ -917,21 +1062,18 @@
     return out;
   }
 
-  // 3x3 可分离中值（二值多数滤波）
   function median3x3(src, w, h) {
     const tmp = new Uint8Array(w * h);
     const out = new Uint8Array(w * h);
-    // 水平
     for (let y = 0; y < h; y++) {
       const row = y * w;
       tmp[row] = src[row];
       tmp[row + w - 1] = src[row + w - 1];
       for (let x = 1; x < w - 1; x++) {
         const s = src[row + x - 1] + src[row + x] + src[row + x + 1];
-        tmp[row + x] = s >= 510 ? 255 : (s >= 255 ? 255 : 0);
+        tmp[row + x] = s >= 255 ? 255 : 0;
       }
     }
-    // 垂直
     for (let x = 0; x < w; x++) {
       out[x] = tmp[x];
       out[(h - 1) * w + x] = tmp[(h - 1) * w + x];
@@ -964,7 +1106,6 @@
     const tmp = new Float32Array(w * h);
     const out = new Uint8Array(w * h);
 
-    // 水平
     for (let y = 0; y < h; y++) {
       const row = y * w;
       for (let x = 0; x < w; x++) {
@@ -978,7 +1119,6 @@
         tmp[row + x] = acc;
       }
     }
-    // 垂直
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         let acc = 0;
@@ -994,12 +1134,11 @@
     return out;
   }
 
-  // ========== 合成全分辨率结果 ==========
+  // ========== 全分辨率合成 ==========
   function buildFullResult(keepOrig) {
     resultCanvas.width = origW;
     resultCanvas.height = origH;
 
-    // 先把 alpha 放大到原图尺寸
     const alphaSmallCanvas = document.createElement("canvas");
     alphaSmallCanvas.width = workW;
     alphaSmallCanvas.height = workH;
@@ -1014,14 +1153,12 @@
     }
     asCtx.putImageData(alphaImg, 0, 0);
 
-    // 全分辨率原图
     const origFull = document.createElement("canvas");
     origFull.width = origW;
     origFull.height = origH;
     const ofCtx = origFull.getContext("2d");
     ofCtx.drawImage(origImage, 0, 0, origW, origH);
 
-    // 颜色层
     const colorFull = document.createElement("canvas");
     colorFull.width = origW;
     colorFull.height = origH;
@@ -1033,7 +1170,6 @@
       cfCtx.fillRect(0, 0, origW, origH);
     }
 
-    // 放大 alpha 画布
     const alphaFull = document.createElement("canvas");
     alphaFull.width = origW;
     alphaFull.height = origH;
@@ -1041,7 +1177,6 @@
     afCtx.imageSmoothingEnabled = true;
     afCtx.drawImage(alphaSmallCanvas, 0, 0, origW, origH);
 
-    // 用 alpha 遮罩颜色层
     cfCtx.globalCompositeOperation = "destination-in";
     cfCtx.drawImage(alphaFull, 0, 0, origW, origH);
 
@@ -1049,7 +1184,7 @@
     resultCtx.drawImage(colorFull, 0, 0);
   }
 
-  // ========== 右侧预览绘制 ==========
+  // ========== 预览绘制 ==========
   function makeCheckerPattern(ctx, size = 16) {
     const c = document.createElement("canvas");
     c.width = size * 2;
@@ -1094,7 +1229,6 @@
       rightCtx.fillRect(0, 0, cw, ch);
     }
 
-    // 绘制提取结果（工作分辨率）
     const layer = document.createElement("canvas");
     layer.width = cw;
     layer.height = ch;
@@ -1134,7 +1268,7 @@
 
   function exportPNG(transparent) {
     if (!origImage || !resultCanvas.width) {
-      toast("请先载入图片");
+      toast("请先载入图片或 PDF");
       return;
     }
     let outCanvas = resultCanvas;
@@ -1158,8 +1292,7 @@
   btnSaveWhite.addEventListener("click", () => exportPNG(false));
 
   btnCopy.addEventListener("click", async () => {
-    if (!origImage || !resultCanvas.width) { toast("请先载入图片"); return; }
-    // 合成到白底以便剪贴板预览
+    if (!origImage || !resultCanvas.width) { toast("请先载入图片或 PDF"); return; }
     const out = document.createElement("canvas");
     out.width = origW;
     out.height = origH;
@@ -1184,14 +1317,13 @@
   // ========== 初始化 ==========
   updateSliderLabels();
   updateColorUI();
-  // 默认给一个空白画布占位
   leftCanvas.width = 600; leftCanvas.height = 400;
   leftCtx.fillStyle = "#f0f2f5";
   leftCtx.fillRect(0, 0, 600, 400);
   leftCtx.fillStyle = "#9ca3af";
   leftCtx.font = "18px sans-serif";
   leftCtx.textAlign = "center";
-  leftCtx.fillText("按 Ctrl+V 粘贴图片，或点击左上角打开图片", 300, 200);
+  leftCtx.fillText("按 Ctrl+V 粘贴图片，或点击「打开图片/PDF」，也可直接拖入 PDF", 300, 200);
 })();
 </script>
 </body>
